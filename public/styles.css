@@ -757,6 +757,7 @@ body.is-demo .topbar { top: 32px; }
   box-shadow: var(--shadow-sm);
 }
 .idea-card.is-promoted { opacity: .8; border-left-color: var(--green); background: var(--surface-2); }
+.idea-card.is-selected { border-color: var(--accent); border-left-color: var(--accent); background: var(--accent-soft); }
 .idea-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .idea-title { font-size: 14px; font-weight: 640; letter-spacing: -.012em; }
 .idea-text { margin-top: 4px; font-size: 12.5px; color: var(--text-soft); line-height: 1.55; }

@@ -167,6 +167,22 @@ try {
 
   const bobBulk = await call('DELETE', '/stories', { body: { ids: [bulkBob.body.id] }, as: BOB });
   check('l’auteur supprime sa propre US en lot', bobBulk.status === 200 && bobBulk.body.deleted === 1);
+
+  // --- Suppression multiple d'idées ---
+  const ideaAlice = await post('/ideas', { title: 'Lot idée Alice', text: 'Détail.' }, ALICE);
+  const ideaBob = await post('/ideas', { title: 'Lot idée Bob', text: 'Détail.' }, BOB);
+  const bulkIdeas = await call('DELETE', '/ideas', { body: { ids: [ideaAlice.body.id, ideaBob.body.id, 'idea_absente'] }, as: ALICE });
+  check('idées : seule la sienne part', bulkIdeas.status === 200 && bulkIdeas.body.deleted === 1);
+  check('idées : chaque refus est listé', bulkIdeas.body.refused?.length === 2);
+  check('idées : le refus nomme celle de l’autre', (bulkIdeas.body.refused || []).some((r) => r.id === ideaBob.body.id));
+
+  const afterIdeas = await get('/state', ALICE);
+  check('idées : celle de l’autre survit', afterIdeas.body.ideas.some((i) => i.id === ideaBob.body.id));
+  check('idées : la sienne a disparu', !afterIdeas.body.ideas.some((i) => i.id === ideaAlice.body.id));
+  check('idées : sélection vide → 400', (await call('DELETE', '/ideas', { body: { ids: [] }, as: ALICE })).status === 400);
+  check('idées : sans identité → 401', (await call('DELETE', '/ideas', { body: { ids: [ideaBob.body.id] } })).status === 401);
+  const bobIdeaBulk = await call('DELETE', '/ideas', { body: { ids: [ideaBob.body.id] }, as: BOB });
+  check('idées : l’auteur supprime la sienne en lot', bobIdeaBulk.status === 200 && bobIdeaBulk.body.deleted === 1);
 } catch (err) {
   failures++;
   console.error('  KO  erreur inattendue :', err.message);

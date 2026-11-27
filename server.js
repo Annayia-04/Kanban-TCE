@@ -645,6 +645,25 @@ async function handleApi(req, res, url) {
 
   // --- Idées (boîte à suggestions signée) ---
   if (parts[0] === 'ideas') {
+    // Suppression multiple : chaque idee est arbitree par sa signature,
+    // un refus n'annule pas les suppressions valides.
+    if (method === 'DELETE' && parts.length === 1) {
+      const author = requireIdentity(req, res, 'Connecte-toi via le SSO pour supprimer ces idées.');
+      if (!author) return;
+      const body = await readBody(req);
+      const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String).filter(Boolean))] : [];
+      if (!ids.length) return fail(res, 400, 'Aucune idée sélectionnée.');
+      if (ids.length > 200) return fail(res, 400, 'Trop d’idées en une seule fois (200 maximum).');
+      const deleted = [];
+      const refused = [];
+      for (const id of ids) {
+        const result = removeIdea(db.ideas.find((x) => x.id === id), author);
+        if (result.ok) deleted.push(id);
+        else refused.push({ id, reason: result.error });
+      }
+      if (deleted.length) saveDb();
+      return json(res, 200, { deleted: deleted.length, refused });
+    }
     if (method === 'POST' && parts.length === 1) {
       const author = requireIdentity(req, res, 'Connecte-toi via le SSO pour proposer une idée.');
       if (!author) return;
@@ -699,11 +718,8 @@ async function handleApi(req, res, url) {
     if (method === 'DELETE' && parts.length === 2) {
       const author = requireIdentity(req, res, 'Connecte-toi via le SSO pour supprimer cette idée.');
       if (!author) return;
-      if (idea.author && idea.author !== author) {
-        return fail(res, 403, 'Seul l’auteur de l’idée peut la supprimer.');
-      }
-      const idx = db.ideas.findIndex((x) => x.id === idea.id);
-      db.ideas.splice(idx, 1);
+      const result = removeIdea(idea, author);
+      if (!result.ok) return fail(res, result.status, result.error);
       saveDb();
       return json(res, 200, { ok: true });
     }
@@ -918,6 +934,18 @@ function removeStory(story, author) {
   for (const idea of db.ideas || []) {
     if (idea.promotedStoryId === removed.id) idea.promotedStoryId = null;
   }
+  return { ok: true, removed };
+}
+
+/** Supprime une idee en appliquant la regle de signature (auteur). */
+function removeIdea(idea, author) {
+  if (!idea) return { ok: false, status: 404, error: 'Idée introuvable.' };
+  if (idea.author && idea.author !== author) {
+    return { ok: false, status: 403, error: 'Seul l’auteur de l’idée peut la supprimer.' };
+  }
+  const idx = db.ideas.findIndex((x) => x.id === idea.id);
+  if (idx < 0) return { ok: false, status: 404, error: 'Idée introuvable.' };
+  const [removed] = db.ideas.splice(idx, 1);
   return { ok: true, removed };
 }
 

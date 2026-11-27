@@ -93,6 +93,8 @@ const state = {
   saveTimer: null,
   // Sélection multiple du backlog : identifiants des US cochées.
   selection: new Set(),
+  // Sélection multiple de la boîte à idées.
+  ideaSelection: new Set(),
 };
 
 /* ---------------------------- Helpers ---------------------------- */
@@ -124,60 +126,98 @@ const memberByEmail = (email) =>
 const authorName = (email) => memberByEmail(email)?.name || email || 'Anonyme';
 const canDelete = (createdBy) => !createdBy || (currentUser() && createdBy === currentUser());
 
-/* --- Sélection multiple ------------------------------------------------ */
+/* --- Sélection multiple (US et idées) ---------------------------------- */
 
-/** Identifiants sélectionnés, restreints aux US encore présentes et supprimables. */
-function selectedIds() {
-  const stories = state.data?.stories || [];
-  return [...state.selection].filter((id) => {
-    const s = stories.find((x) => x.id === id);
-    return Boolean(s) && canDelete(s.createdBy);
+const BULK_SCOPES = {
+  stories: {
+    items: () => state.data?.stories || [],
+    visible: () => filteredStories(),
+    deletable: (s) => canDelete(s.createdBy),
+    owner: (s) => s.createdBy,
+    ownerHint: (who) => `Créée par ${who} : seul l’auteur peut la supprimer`,
+    label: (s) => s.key,
+    one: 'US',
+    many: 'US',
+    endpoint: '/stories',
+  },
+  ideas: {
+    items: () => state.data?.ideas || [],
+    visible: () => state.data?.ideas || [],
+    deletable: (i) => canDelete(i.author),
+    owner: (i) => i.author,
+    ownerHint: (who) => `Proposée par ${who} : seul l’auteur peut la supprimer`,
+    label: (i) => i.title,
+    one: 'idée',
+    many: 'idées',
+    endpoint: '/ideas',
+  },
+};
+
+const selectionOf = (scope) => (scope === 'ideas' ? state.ideaSelection : state.selection);
+function setSelection(scope, set) {
+  if (scope === 'ideas') state.ideaSelection = set;
+  else state.selection = set;
+}
+
+/** Identifiants sélectionnés, restreints aux éléments encore présents et supprimables. */
+function selectedIds(scope = 'stories') {
+  const meta = BULK_SCOPES[scope];
+  const items = meta.items();
+  return [...selectionOf(scope)].filter((id) => {
+    const item = items.find((x) => x.id === id);
+    return Boolean(item) && meta.deletable(item);
   });
 }
 
 /** Coche/décoche sans re-rendre la vue (le focus reste sur la case cliquée). */
-function syncBulkUi() {
-  const ids = new Set(selectedIds());
-  state.selection = ids;
+function syncBulkUi(scope = 'stories') {
+  const ids = new Set(selectedIds(scope));
+  setSelection(scope, ids);
   document.querySelectorAll('.bulk-check').forEach((box) => {
+    if ((box.dataset.scope || 'stories') !== scope) return;
     box.checked = ids.has(box.dataset.id);
     box.closest('.card')?.classList.toggle('is-selected', box.checked);
+    box.closest('.idea-card')?.classList.toggle('is-selected', box.checked);
   });
   const bar = document.querySelector('#bulk-bar');
-  if (bar) bar.outerHTML = bulkBarHtml();
+  if (bar) bar.outerHTML = bulkBarHtml(scope);
 }
 
-function bulkBarHtml() {
+function bulkBarHtml(scope = 'stories') {
   if (DEMO) return '';
-  const deletable = filteredStories().filter((s) => canDelete(s.createdBy));
-  const n = selectedIds().length;
-  return `<div class="bulk-bar${n ? ' on' : ''}" id="bulk-bar">
+  const meta = BULK_SCOPES[scope];
+  const visible = meta.visible();
+  const deletable = visible.filter(meta.deletable);
+  const n = selectedIds(scope).length;
+  const noun = n > 1 || !n ? meta.many : meta.one;
+  return `<div class="bulk-bar${n ? ' on' : ''}" id="bulk-bar" data-scope="${scope}">
     <span class="bulk-count">${
       n
-        ? `<b>${n}</b> user ${n > 1 ? 'stories sélectionnées' : 'story sélectionnée'}`
-        : `Sélection multiple : ${deletable.length} US supprimables sur ${filteredStories().length}`
+        ? `<b>${n}</b> ${noun} sélectionnée${n > 1 ? 's' : ''}`
+        : `Sélection multiple : ${deletable.length} ${deletable.length > 1 ? meta.many : meta.one} supprimable${deletable.length > 1 ? 's' : ''} sur ${visible.length}`
     }</span>
     <span class="spacer"></span>
-    <button class="btn btn-sm btn-ghost" data-act="bulk-all" ${deletable.length ? '' : 'disabled'} title="Seules les US que tu peux supprimer sont cochables">Tout sélectionner</button>
+    <button class="btn btn-sm btn-ghost" data-act="bulk-all" data-scope="${scope}" ${deletable.length ? '' : 'disabled'} title="Seuls les éléments que tu peux supprimer sont cochables">Tout sélectionner</button>
     ${
       n
-        ? `<button class="btn btn-sm btn-ghost" data-act="bulk-clear">Annuler</button>
-           <button class="btn btn-sm btn-danger" data-act="bulk-delete">${icon('trash')}Supprimer (${n})</button>`
+        ? `<button class="btn btn-sm btn-ghost" data-act="bulk-clear" data-scope="${scope}">Annuler</button>
+           <button class="btn btn-sm btn-danger" data-act="bulk-delete" data-scope="${scope}">${icon('trash')}Supprimer (${n})</button>`
         : ''
     }
   </div>`;
 }
 
-/** Case à cocher d'une US, ou verrou quand elle appartient à quelqu'un d'autre. */
-function bulkCheckHtml(s) {
+/** Case à cocher d'un élément, ou verrou quand il appartient à quelqu'un d'autre. */
+function bulkCheckHtml(item, scope = 'stories') {
   // Démonstration : lecture seule, aucune sélection possible.
   if (DEMO) return '';
-  const selected = selectedIds().includes(s.id);
-  if (!canDelete(s.createdBy)) {
-    const who = s.createdBy ? authorName(s.createdBy) : 'un autre membre';
-    return `<span class="tsel"><input type="checkbox" class="bulk-check is-locked" disabled title="Créée par ${esc(who)} : seul l’auteur peut la supprimer" aria-label="Suppression réservée à ${esc(who)}" /></span>`;
+  const meta = BULK_SCOPES[scope];
+  const selected = selectedIds(scope).includes(item.id);
+  if (!meta.deletable(item)) {
+    const who = meta.owner(item) ? authorName(meta.owner(item)) : 'un autre membre';
+    return `<span class="tsel"><input type="checkbox" class="bulk-check is-locked" disabled title="${esc(meta.ownerHint(who))}" aria-label="Suppression réservée à ${esc(who)}" /></span>`;
   }
-  return `<span class="tsel"><input type="checkbox" class="bulk-check" data-act="bulk-toggle" data-id="${s.id}" aria-label="Sélectionner ${esc(s.key)}" ${selected ? 'checked' : ''} /></span>`;
+  return `<span class="tsel"><input type="checkbox" class="bulk-check" data-act="bulk-toggle" data-scope="${scope}" data-id="${item.id}" aria-label="Sélectionner ${esc(meta.label(item))}" ${selected ? 'checked' : ''} /></span>`;
 }
 
 function personHtml(email, cls = '') {
@@ -680,9 +720,10 @@ function ideasHtml() {
     const scoreCls = v.score > 0 ? 'pos' : v.score < 0 ? 'neg' : '';
     const story_ = idea.promotedStoryId ? story(idea.promotedStoryId) : null;
     return `
-      <article class="idea-card ${idea.promotedStoryId ? 'is-promoted' : ''}" data-id="${idea.id}">
+      <article class="idea-card ${idea.promotedStoryId ? 'is-promoted' : ''}${selectedIds('ideas').includes(idea.id) ? ' is-selected' : ''}" data-id="${idea.id}">
         <div class="idea-main">
           <div class="idea-head">
+            ${bulkCheckHtml(idea, 'ideas')}
             <span class="idea-title">${esc(idea.title)}</span>
             ${
               idea.promotedStoryId
@@ -737,6 +778,8 @@ function ideasHtml() {
       <div class="stat"><div class="k">Votes exprimés</div><div class="v">${totalVotes}</div></div>
       <div class="stat"><div class="k">Promues en US</div><div class="v">${promoted.length}</div></div>
     </div>
+
+    ${bulkBarHtml('ideas')}
 
     ${
       user
@@ -2162,37 +2205,47 @@ function bindGlobalEvents() {
       }
       case 'bulk-toggle': {
         if (!id) break;
-        if (state.selection.has(id)) state.selection.delete(id);
-        else state.selection.add(id);
-        syncBulkUi();
+        const scope = el.dataset.scope || 'stories';
+        const sel = selectionOf(scope);
+        if (sel.has(id)) sel.delete(id);
+        else sel.add(id);
+        syncBulkUi(scope);
         break;
       }
       case 'bulk-all': {
-        state.selection = new Set(filteredStories().filter((s) => canDelete(s.createdBy)).map((s) => s.id));
-        syncBulkUi();
+        const scope = el.dataset.scope || 'stories';
+        const meta = BULK_SCOPES[scope];
+        setSelection(scope, new Set(meta.visible().filter(meta.deletable).map((x) => x.id)));
+        syncBulkUi(scope);
         break;
       }
       case 'bulk-clear': {
-        state.selection = new Set();
-        syncBulkUi();
+        const scope = el.dataset.scope || 'stories';
+        setSelection(scope, new Set());
+        syncBulkUi(scope);
         break;
       }
       case 'bulk-delete': {
-        const ids = selectedIds();
+        const scope = el.dataset.scope || 'stories';
+        const meta = BULK_SCOPES[scope];
+        const ids = selectedIds(scope);
         if (!ids.length) break;
         const total = ids.length;
+        const noun = total > 1 ? meta.many : meta.one;
         confirmModal(
-          `Supprimer ${total} user ${total > 1 ? 'stories' : 'story'} ?`,
-          'Les US sélectionnées seront retirées du backlog et des comptes rendus qui les ont produites. Cette action est définitive.',
+          `Supprimer ${total} ${noun} ?`,
+          scope === 'ideas'
+            ? 'Les idées sélectionnées seront retirées de la boîte à idées. Cette action est définitive.'
+            : 'Les US sélectionnées seront retirées du backlog et des comptes rendus qui les ont produites. Cette action est définitive.',
           async () => {
             try {
-              const res = await api('/stories', { method: 'DELETE', body: { ids } });
-              state.selection = new Set();
+              const res = await api(meta.endpoint, { method: 'DELETE', body: { ids } });
+              setSelection(scope, new Set());
               await load();
               render();
               toast(
-                `${res.deleted} user ${res.deleted > 1 ? 'stories supprimées' : 'story supprimée'}${
-                  res.refused?.length ? ` · ${res.refused.length} refusée(s)` : ''
+                `${res.deleted} ${res.deleted > 1 ? meta.many : meta.one} supprimée${res.deleted > 1 ? 's' : ''}${
+                  res.refused?.length ? ` · ${res.refused.length} refusée${res.refused.length > 1 ? 's' : ''}` : ''
                 }`
               );
             } catch (err) {

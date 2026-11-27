@@ -163,6 +163,11 @@ suppressions. Les US d'autres auteurs apparaissent avec une case désactivée et
 « Créée par X » — jamais cochables, donc jamais de suppression qui échoue après coup.
 Plafond : 200 US par appel. En démonstration, aucune case n'est affichée (lecture seule).
 
+La **boîte à idées** suit exactement le même mécanisme, avec sa propre sélection
+(`DELETE /api/ideas` avec `{ ids: [...] }`) : une idée n'est cochable que par son auteur, les autres
+portent une case désactivée « Proposée par X ». Les deux sélections sont indépendantes — cocher des US
+ne coche aucune idée.
+
 ### 4. Mode local (sans SSO)
 
 Sans identité, l'application reste utilisable en **consultation** : les suggestions et les idées
