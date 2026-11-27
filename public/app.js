@@ -91,6 +91,8 @@ const state = {
   openStoryId: null,
   dragId: null,
   saveTimer: null,
+  // Sélection multiple du backlog : identifiants des US cochées.
+  selection: new Set(),
 };
 
 /* ---------------------------- Helpers ---------------------------- */
@@ -121,6 +123,62 @@ const memberByEmail = (email) =>
   state.data?.members.find((m) => (m.email || '').toLowerCase() === String(email || '').toLowerCase()) || null;
 const authorName = (email) => memberByEmail(email)?.name || email || 'Anonyme';
 const canDelete = (createdBy) => !createdBy || (currentUser() && createdBy === currentUser());
+
+/* --- Sélection multiple ------------------------------------------------ */
+
+/** Identifiants sélectionnés, restreints aux US encore présentes et supprimables. */
+function selectedIds() {
+  const stories = state.data?.stories || [];
+  return [...state.selection].filter((id) => {
+    const s = stories.find((x) => x.id === id);
+    return Boolean(s) && canDelete(s.createdBy);
+  });
+}
+
+/** Coche/décoche sans re-rendre la vue (le focus reste sur la case cliquée). */
+function syncBulkUi() {
+  const ids = new Set(selectedIds());
+  state.selection = ids;
+  document.querySelectorAll('.bulk-check').forEach((box) => {
+    box.checked = ids.has(box.dataset.id);
+    box.closest('.card')?.classList.toggle('is-selected', box.checked);
+  });
+  const bar = document.querySelector('#bulk-bar');
+  if (bar) bar.outerHTML = bulkBarHtml();
+}
+
+function bulkBarHtml() {
+  if (DEMO) return '';
+  const deletable = filteredStories().filter((s) => canDelete(s.createdBy));
+  const n = selectedIds().length;
+  return `<div class="bulk-bar${n ? ' on' : ''}" id="bulk-bar">
+    <span class="bulk-count">${
+      n
+        ? `<b>${n}</b> user ${n > 1 ? 'stories sélectionnées' : 'story sélectionnée'}`
+        : `Sélection multiple : ${deletable.length} US supprimables sur ${filteredStories().length}`
+    }</span>
+    <span class="spacer"></span>
+    <button class="btn btn-sm btn-ghost" data-act="bulk-all" ${deletable.length ? '' : 'disabled'} title="Seules les US que tu peux supprimer sont cochables">Tout sélectionner</button>
+    ${
+      n
+        ? `<button class="btn btn-sm btn-ghost" data-act="bulk-clear">Annuler</button>
+           <button class="btn btn-sm btn-danger" data-act="bulk-delete">${icon('trash')}Supprimer (${n})</button>`
+        : ''
+    }
+  </div>`;
+}
+
+/** Case à cocher d'une US, ou verrou quand elle appartient à quelqu'un d'autre. */
+function bulkCheckHtml(s) {
+  // Démonstration : lecture seule, aucune sélection possible.
+  if (DEMO) return '';
+  const selected = selectedIds().includes(s.id);
+  if (!canDelete(s.createdBy)) {
+    const who = s.createdBy ? authorName(s.createdBy) : 'un autre membre';
+    return `<span class="tsel"><input type="checkbox" class="bulk-check is-locked" disabled title="Créée par ${esc(who)} : seul l’auteur peut la supprimer" aria-label="Suppression réservée à ${esc(who)}" /></span>`;
+  }
+  return `<span class="tsel"><input type="checkbox" class="bulk-check" data-act="bulk-toggle" data-id="${s.id}" aria-label="Sélectionner ${esc(s.key)}" ${selected ? 'checked' : ''} /></span>`;
+}
 
 function personHtml(email, cls = '') {
   const m = memberByEmail(email);
@@ -426,9 +484,11 @@ function filteredStories() {
 
 function cardHtml(s) {
   const v = version(s.versionId);
+  const selected = selectedIds().includes(s.id);
   return `
-    <article class="card prio-${s.priority} ${s.status === 'done' ? 'done' : ''}" draggable="true" data-id="${s.id}">
+    <article class="card prio-${s.priority} ${s.status === 'done' ? 'done' : ''}${selected ? ' is-selected' : ''}" draggable="true" data-id="${s.id}">
       <div class="card-top">
+        ${bulkCheckHtml(s)}
         <span class="card-key">${esc(s.key)}</span>
         ${v ? versionChip(v, true) : voteChipHtml(s)}
       </div>
@@ -486,6 +546,7 @@ function boardHtml() {
         ${hasFilters() ? `<button class="btn btn-ghost" data-act="clear-filters">${icon('close')}Effacer les filtres</button>` : ''}
       </div>
     </div>
+    ${bulkBarHtml()}
     ${stats}
     <div class="board">${columns}</div>
   `;
@@ -705,7 +766,8 @@ function statusSelect(s, small = true) {
 
 function rowHtml(s) {
   return `
-    <div class="trow" data-id="${s.id}">
+    <div class="trow${selectedIds().includes(s.id) ? ' is-selected' : ''}" data-id="${s.id}">
+      ${bulkCheckHtml(s)}
       <span class="tkey">${esc(s.key)}</span>
       <span class="ttitle ${s.status === 'done' ? 'done' : ''}">${esc(s.title)}</span>
       <span>${versionChip(version(s.versionId), true) || voteChipHtml(s) || '<span style="color:var(--muted);font-size:11.5px">—</span>'}</span>
@@ -745,6 +807,8 @@ function backlogHtml() {
       </div>
     </div>
 
+    ${bulkBarHtml()}
+
     ${
       active.length
         ? `<div class="backlog">${active
@@ -759,7 +823,7 @@ function backlogHtml() {
             </div>
             <div class="table">
               <div class="thead">
-                <span>Clé</span><span>User story</span><span>Version</span><span>Assigné</span>
+                <span></span><span>Clé</span><span>User story</span><span>Version</span><span>Assigné</span>
                 <span>Statut</span><span>Priorité</span><span>Pts</span><span>Échéance</span>
               </div>
               ${g.items
@@ -1010,6 +1074,14 @@ function candidateHtml(c, i) {
             .join('')}
         </div>
         ${c.due ? `<div style="margin-top:6px"><span class="chip">${icon('calendar')}${esc(c.due)}</span></div>` : ''}
+        <details class="cand-content">
+          <summary>Voir le contenu</summary>
+          <div class="us-line"><span class="kw">En tant que</span><input class="input" data-cand="asA" data-idx="${i}" value="${esc(c.asA || '')}" placeholder="rôle / persona" /></div>
+          <div class="us-line"><span class="kw">je veux</span><input class="input" data-cand="iWant" data-idx="${i}" value="${esc(c.iWant || '')}" placeholder="l’action attendue" /></div>
+          <div class="us-line"><span class="kw">afin de</span><input class="input" data-cand="soThat" data-idx="${i}" value="${esc(c.soThat || '')}" placeholder="bénéfice attendu (optionnel)" /></div>
+          <label class="cand-label" for="cand-desc-${i}">Description</label>
+          <textarea class="textarea" id="cand-desc-${i}" data-cand="description" data-idx="${i}" rows="3" placeholder="Contexte, critères d’acceptation…">${esc(c.description || '')}</textarea>
+        </details>
         ${
           c.source?.excerpt
             ? `<div class="src">${c.source.line ? `Ligne ${c.source.line}${c.source.section ? ` · ${esc(c.source.section)}` : ''} — ` : ''}« ${esc(c.source.excerpt)} »</div>`
@@ -2073,6 +2145,49 @@ function bindGlobalEvents() {
         openStory(s.id);
         break;
       }
+      case 'bulk-toggle': {
+        if (!id) break;
+        if (state.selection.has(id)) state.selection.delete(id);
+        else state.selection.add(id);
+        syncBulkUi();
+        break;
+      }
+      case 'bulk-all': {
+        state.selection = new Set(filteredStories().filter((s) => canDelete(s.createdBy)).map((s) => s.id));
+        syncBulkUi();
+        break;
+      }
+      case 'bulk-clear': {
+        state.selection = new Set();
+        syncBulkUi();
+        break;
+      }
+      case 'bulk-delete': {
+        const ids = selectedIds();
+        if (!ids.length) break;
+        const total = ids.length;
+        confirmModal(
+          `Supprimer ${total} user ${total > 1 ? 'stories' : 'story'} ?`,
+          'Les US sélectionnées seront retirées du backlog et des comptes rendus qui les ont produites. Cette action est définitive.',
+          async () => {
+            try {
+              const res = await api('/stories', { method: 'DELETE', body: { ids } });
+              state.selection = new Set();
+              await load();
+              render();
+              toast(
+                `${res.deleted} user ${res.deleted > 1 ? 'stories supprimées' : 'story supprimée'}${
+                  res.refused?.length ? ` · ${res.refused.length} refusée(s)` : ''
+                }`
+              );
+            } catch (err) {
+              toast(err.message, 'err', 5000);
+            }
+          },
+          'Supprimer'
+        );
+        break;
+      }
       case 'delete-story': {
         const s = story(state.openStoryId);
         if (!s) break;
@@ -2189,9 +2304,10 @@ function bindGlobalEvents() {
   });
 
   document.addEventListener('input', (e) => {
-    const candInput = e.target.closest('[data-cand="title"]');
-    if (candInput && state.pending) {
-      state.pending.candidates[Number(candInput.dataset.idx)].title = candInput.value;
+    const candField = e.target.closest('[data-cand]');
+    if (candField && state.pending) {
+      const candidate = state.pending.candidates[Number(candField.dataset.idx)];
+      if (candidate) candidate[candField.dataset.cand] = candField.value;
       return;
     }
     const player = e.target.closest('.title-input');

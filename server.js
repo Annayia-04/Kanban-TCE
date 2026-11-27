@@ -531,6 +531,29 @@ async function handleApi(req, res, url) {
 
   // --- Stories ---
   if (parts[0] === 'stories') {
+    // Suppression multiple : chaque US est arbitree individuellement par la
+    // regle d'auteur, le refus d'une ligne n'annule pas les autres.
+    if (method === 'DELETE' && parts.length === 1) {
+      const body = await readBody(req);
+      const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String).filter(Boolean))] : [];
+      if (!ids.length) return fail(res, 400, 'Aucune user story sélectionnée.');
+      if (ids.length > 200) return fail(res, 400, 'Trop de user stories en une seule fois (200 maximum).');
+      const author = identityOf(req);
+      const deleted = [];
+      const refused = [];
+      for (const id of ids) {
+        const story = db.stories.find((s) => s.id === id);
+        if (!story) {
+          refused.push({ id, reason: 'User story introuvable.' });
+          continue;
+        }
+        const result = removeStory(story, author);
+        if (result.ok) deleted.push(id);
+        else refused.push({ id, key: story.key, title: story.title, reason: result.error });
+      }
+      if (deleted.length) saveDb();
+      return json(res, 200, { deleted: deleted.length, refused });
+    }
     if (method === 'POST' && parts[1] === 'reorder') {
       const body = await readBody(req);
       if (!STATUSES.includes(body.status) || !Array.isArray(body.ids)) {
@@ -610,22 +633,11 @@ async function handleApi(req, res, url) {
       return json(res, 200, story);
     }
     if (method === 'DELETE' && parts.length === 2) {
-      const idx = db.stories.findIndex((s) => s.id === parts[1]);
-      if (idx < 0) return fail(res, 404, 'User story introuvable.');
-      const story = db.stories[idx];
-      const author = identityOf(req);
+      const story = db.stories.find((s) => s.id === parts[1]);
       // Une US créée via le SSO n'est supprimable que par son auteur.
       // Les US sans auteur (démo, import de CR) restent supprimables par tous.
-      if (story.createdBy && story.createdBy !== author) {
-        return fail(res, 403, 'Seul l’auteur peut supprimer cette user story.');
-      }
-      const [removed] = db.stories.splice(idx, 1);
-      for (const report of db.reports) {
-        report.storyIds = (report.storyIds || []).filter((id) => id !== removed.id);
-      }
-      for (const idea of db.ideas || []) {
-        if (idea.promotedStoryId === removed.id) idea.promotedStoryId = null;
-      }
+      const result = removeStory(story, identityOf(req));
+      if (!result.ok) return fail(res, result.status, result.error);
       saveDb();
       return json(res, 200, { ok: true });
     }
@@ -886,6 +898,28 @@ function demoState() {
 /* ------------------------------------------------------------------ */
 /* Serveur                                                             */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Supprime une US en appliquant la regle d'auteur, avec le menage des
+ * references (comptes rendus, idees promues). Partage par la suppression
+ * unitaire et la suppression multiple pour ne pas diverger.
+ */
+function removeStory(story, author) {
+  if (!story) return { ok: false, status: 404, error: 'User story introuvable.' };
+  if (story.createdBy && story.createdBy !== author) {
+    return { ok: false, status: 403, error: 'Seul l’auteur peut supprimer cette user story.' };
+  }
+  const idx = db.stories.findIndex((s) => s.id === story.id);
+  if (idx < 0) return { ok: false, status: 404, error: 'User story introuvable.' };
+  const [removed] = db.stories.splice(idx, 1);
+  for (const report of db.reports) {
+    report.storyIds = (report.storyIds || []).filter((id) => id !== removed.id);
+  }
+  for (const idea of db.ideas || []) {
+    if (idea.promotedStoryId === removed.id) idea.promotedStoryId = null;
+  }
+  return { ok: true, removed };
+}
 
 ensureShape();
 saveDb();

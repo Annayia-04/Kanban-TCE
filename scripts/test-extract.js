@@ -1,4 +1,4 @@
-import { extractFromText, findParticipants, toItems } from '../lib/extract.js';
+import { extractFromText, findParticipants, toItems, analyzeText } from '../lib/extract.js';
 import { makeSeed } from '../lib/seed.js';
 
 const seed = makeSeed();
@@ -43,6 +43,44 @@ check('bug header en priorité haute', urgent?.priority === 'high');
 
 const participants = findParticipants(text, seed.members).map((m) => m.name);
 check('4 participants detectes', participants.length === 4);
+
+/* --- Tableaux : l'en-tete donne le sens des colonnes ------------------ */
+const tableDoc = `| Action | Responsable | Description | Échéance |
+|---|---|---|---|
+| Pouvoir filtrer le backlog par tag | Marie | Le filtre doit être multi-sélection. | vendredi |
+| Exporter le backlog en CSV | Thomas | Colonnes : clé, titre, statut. | |
+`;
+const tableCands = analyzeText(tableDoc, { members: seed.members, versions: seed.versions, existing: [] }).candidates;
+const filtre = tableCands.find((c) => /filtrer le backlog par tag/i.test(c.title));
+check('tableau : deux actions extraites', tableCands.length === 2);
+check('tableau : la colonne Action porte le titre', Boolean(filtre) && !/multi-sélection/i.test(filtre.title));
+check('tableau : la colonne Description remplit description', /multi-sélection/i.test(filtre?.description || ''));
+check('tableau : le responsable est lu dans sa colonne', Boolean(filtre?.assigneeNames?.includes('Marie Lefèvre')));
+check('tableau : l’échéance est lue dans sa colonne', /vendredi/i.test(filtre?.due || ''));
+const exportTable = tableCands.find((c) => /exporter le backlog/i.test(c.title));
+check('tableau : description lue quand la cellule Description est remplie', /Colonnes/i.test(exportTable?.description || ''));
+check('tableau : une cellule Échéance vide ne décale pas les colonnes', Boolean(exportTable?.assigneeNames?.includes('Thomas Bernard')));
+
+const sparseDoc = `| Action | Description |
+|---|---|
+| Ajouter un bouton de déconnexion | |
+`;
+const sparseCands = analyzeText(sparseDoc, { members: seed.members, versions: seed.versions, existing: [] }).candidates;
+check('tableau : une ligne à cellule unique n’est pas perdue', sparseCands.length === 1);
+check('tableau : son action devient le titre', /bouton de déconnexion/i.test(sparseCands[0]?.title || ''));
+
+/* --- Description portee par une ligne dediee ------------------------- */
+const descDoc = `- En tant que client, je veux payer par carte afin d'activer mon compte.
+  Description : paiement 3D Secure obligatoire.
+`;
+const descCands = analyzeText(descDoc, { members: seed.members, versions: seed.versions, existing: [] }).candidates;
+check('description dédiée : une seule US', descCands.length === 1);
+check('description dédiée : reprise dans description', /3D Secure/i.test(descCands[0]?.description || ''));
+check('description dédiée : pas promue en US', !/3D Secure/i.test(descCands[0]?.title || ''));
+
+/* --- Elision « afin d'… » (d'activer, d'exporter) -------------------- */
+check('« afin d’activer » : titre sans le bénéfice', descCands[0]?.title === 'Payer par carte');
+check('« afin d’activer » : bénéfice dans soThat', /activer mon compte/i.test(descCands[0]?.soThat || ''));
 
 if (failures.length) {
   console.error(`\n${failures.length} échec(s) :`);

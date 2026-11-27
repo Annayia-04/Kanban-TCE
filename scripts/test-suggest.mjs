@@ -142,6 +142,31 @@ try {
 
   const patched = await patch('/stories/us_13', { title: 'Titre modifié' }, BOB);
   check('la modification reste ouverte à l’équipe', patched.status === 200 && patched.body.title === 'Titre modifié');
+
+  // --- Suppression multiple ---
+  const bulkAlice = await post('/stories', { title: 'Lot Alice' }, ALICE);
+  const bulkBob = await post('/stories', { title: 'Lot Bob' }, BOB);
+  const snapshot = await get('/state', ALICE);
+  const orphan = snapshot.body.stories.find((s) => !s.createdBy);
+  const ids = [bulkAlice.body.id, bulkBob.body.id, 'us_absent'];
+  if (orphan) ids.push(orphan.id);
+
+  const bulk = await call('DELETE', '/stories', { body: { ids }, as: ALICE });
+  const expectedDeleted = orphan ? 2 : 1;
+  check('suppression multiple : seules les US autorisées partent', bulk.status === 200 && bulk.body.deleted === expectedDeleted);
+  check('suppression multiple : chaque refus est listé', bulk.body.refused?.length === ids.length - expectedDeleted);
+  check('suppression multiple : le refus nomme l’US de l’autre', (bulk.body.refused || []).some((r) => r.id === bulkBob.body.id));
+
+  const afterBulk = await get('/state', ALICE);
+  check('la US de l’autre auteur survit à la sélection', afterBulk.body.stories.some((s) => s.id === bulkBob.body.id));
+  check('la US de l’auteur a disparu', !afterBulk.body.stories.some((s) => s.id === bulkAlice.body.id));
+  check('une US sans auteur part avec la sélection', !orphan || !afterBulk.body.stories.some((s) => s.id === orphan.id));
+
+  check('suppression multiple vide → 400', (await call('DELETE', '/stories', { body: { ids: [] }, as: ALICE })).status === 400);
+  check('suppression multiple trop large → 400', (await call('DELETE', '/stories', { body: { ids: Array.from({ length: 201 }, (_, i) => `us_${i}`) }, as: ALICE })).status === 400);
+
+  const bobBulk = await call('DELETE', '/stories', { body: { ids: [bulkBob.body.id] }, as: BOB });
+  check('l’auteur supprime sa propre US en lot', bobBulk.status === 200 && bobBulk.body.deleted === 1);
 } catch (err) {
   failures++;
   console.error('  KO  erreur inattendue :', err.message);

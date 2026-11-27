@@ -38,9 +38,14 @@ Le moteur local analyse le texte en français (et les comptes rendus en anglais)
 Formats de CR reconnus :
 - listes à puces (`-`, `•`, `1.`, `→`…) et **cases à cocher** (`- [ ]`, `- [x]`) ;
 - **tableaux** Markdown (`| Action | Responsable | Échéance |`) et tableaux collés depuis Word/Excel
-  (colonnes séparées par des tabulations) ;
+  (colonnes séparées par des tabulations). Quand le tableau porte une ligne d'en-tête, chaque colonne
+  est lue selon son libellé : `Action`/`Tâche`/`User story` donne le titre, `Description`/`Détail`/
+  `Contexte` remplit la description de l'US — une description longue ne devient donc plus une US à
+  part entière. Sans en-tête, la colonne la plus longue reste utilisée (comportement historique) ;
 - blocs multi-lignes `Action : … / Responsable : … / Échéance : … / Priorité : … / Version : …`,
-  y compris en puces (`- Qui : Thomas`) ;
+  y compris en puces (`- Qui : Thomas`) ; une ligne `Description : …` (ou `Détail`, `Contexte`,
+  `Critères d'acceptation`) s'attache à l'action qui la précède et remplit sa description au lieu de
+  créer une US de plus ;
 - **user stories déjà rédigées** : « En tant que… je veux… afin de… » (FR) et « As a… I want… » (EN) ;
 - paragraphes de prose (« Thomas devra livrer l'écran d'inscription avant vendredi »).
 
@@ -56,6 +61,9 @@ C'est le moyen le plus rapide de voir si le fichier a bien été lu (PDF scanné
 
 ### 3. Revue et import
 - Écran de revue : coche/décoche, renomme, réassigne, change version/priorité/statut.
+- Chaque proposition déplie **Voir le contenu** : les trois champs de la US (`En tant que` / `je veux` /
+  `afin de`) et sa description sont visibles et modifiables **avant** l'import — ce qui est saisi là
+  part tel quel dans le backlog.
 - Un clic sur **Importer dans le backlog** crée les US avec des clés `US-1`, `US-2`…
 
 ### 4. Kanban
@@ -144,6 +152,15 @@ promotion d'idée. La règle est appliquée **côté serveur** :
 | US sans auteur (démo, données importées avant cette version) | ✅ par tout le monde |
 
 La modification (titre, statut, version…) reste ouverte à toute l'équipe.
+
+**Sélection multiple.** Chaque carte et chaque ligne du backlog porte une case à cocher. La barre de
+sélection annonce combien d'US sont supprimables (`15 US supprimables sur 17`), « Tout sélectionner »
+ne coche que celles-là, et la suppression groupée envoie `DELETE /api/stories` avec `{ ids: [...] }`.
+Le serveur arbitre **chaque** identifiant avec la règle ci-dessus et renvoie
+`{ deleted: 3, refused: [{ id, key, title, reason }] }` : un refus n'annule pas les autres
+suppressions. Les US d'autres auteurs apparaissent avec une case désactivée et une infobulle
+« Créée par X » — jamais cochables, donc jamais de suppression qui échoue après coup.
+Plafond : 200 US par appel. En démonstration, aucune case n'est affichée (lecture seule).
 
 ### 4. Mode local (sans SSO)
 
