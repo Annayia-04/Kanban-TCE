@@ -5,9 +5,10 @@
 [![Release](https://github.com/Annayia-04/Kanban-TCE/actions/workflows/release.yml/badge.svg)](https://github.com/Annayia-04/Kanban-TCE/actions/workflows/release.yml)
 
 Un Kanban d'équipe **local** : tu déposes un compte rendu de réunion, l'outil en extrait les
-actions, les transforme en **user stories** et les **assigne aux personnes concernées**.
-Tu retrouves ensuite tout dans un **backlog** filtrable par **version (v1, v2…)** et par
-**statut** (À faire, En cours, À review, Fait).
+actions, les **assigne aux personnes concernées** et les range dans un **backlog** filtrable par
+**version (v1, v2…)** et par **statut** (À faire, En cours, À review, Fait). Une action n'est
+formulée en user story que si le compte rendu le dit (`En tant que… je veux… afin de…`) : sinon elle
+reste une action, et c'est la revue — ou le moteur IA — qui la formule, jamais une invention.
 
 Aucune dépendance à installer, aucune base de données, aucune clé API obligatoire.
 

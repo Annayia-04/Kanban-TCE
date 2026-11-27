@@ -1031,7 +1031,7 @@ function reviewHtml() {
     </div>
 
     <div class="import-bar">
-      <span class="info"><b>${selected}</b> user story${selected > 1 ? 'ies' : ''} sélectionnée${selected > 1 ? 's' : ''}</span>
+      <span class="info"><b>${selected}</b> proposition${selected > 1 ? 's' : ''} sélectionnée${selected > 1 ? 's' : ''}</span>
       <span class="spacer"></span>
       <button class="btn btn-ghost" data-act="review-delete-report">${icon('trash')}Supprimer l’analyse</button>
       <button class="btn btn-primary" data-act="import-candidates" ${selected ? '' : 'disabled'}>
@@ -1048,7 +1048,12 @@ function candidateHtml(c, i) {
     <div class="candidate ${c.selected ? '' : 'off'}" data-idx="${i}">
       <button class="check ${c.selected ? 'on' : ''}" data-act="toggle-cand" data-idx="${i}" aria-label="Sélectionner">${icon('check')}</button>
       <div>
-        <div style="display:flex;gap:8px;align-items:center">
+        <div class="cand-head">
+          ${
+            c.asA || c.iWant
+              ? `<span class="cand-kind is-us" title="User story formulée dans le compte rendu">US</span>`
+              : `<span class="cand-kind is-action" title="Action extraite : pas encore formulée en user story">Action</span>`
+          }
           <input class="title-in" data-cand="title" data-idx="${i}" value="${esc(c.title)}" />
           <span class="conf ${confCls}">${conf}%</span>
         </div>
@@ -1076,6 +1081,11 @@ function candidateHtml(c, i) {
         ${c.due ? `<div style="margin-top:6px"><span class="chip">${icon('calendar')}${esc(c.due)}</span></div>` : ''}
         <details class="cand-content">
           <summary>Voir le contenu</summary>
+          ${
+            !c.asA && !c.iWant
+              ? `<div class="cand-hint">Action du compte rendu : l’outil ne devine pas le rôle ni le besoin. Complète-les ici si tu veux une user story complète — sinon elle s’importera comme une action.</div>`
+              : ''
+          }
           <div class="us-line"><span class="kw">En tant que</span><input class="input" data-cand="asA" data-idx="${i}" value="${esc(c.asA || '')}" placeholder="rôle / persona" /></div>
           <div class="us-line"><span class="kw">je veux</span><input class="input" data-cand="iWant" data-idx="${i}" value="${esc(c.iWant || '')}" placeholder="l’action attendue" /></div>
           <div class="us-line"><span class="kw">afin de</span><input class="input" data-cand="soThat" data-idx="${i}" value="${esc(c.soThat || '')}" placeholder="bénéfice attendu (optionnel)" /></div>
@@ -1108,7 +1118,7 @@ async function importCandidates() {
     await load();
     state.pending = null;
     go('backlog');
-    toast(`${res.created.length} user ${res.created.length > 1 ? 'stories ajoutées' : 'story ajoutée'} au backlog`);
+    toast(`${res.created.length} élément${res.created.length > 1 ? 's' : ''} ajouté${res.created.length > 1 ? 's' : ''} au backlog`);
   } catch (err) {
     toast(err.message, 'err', 5000);
     if (btn) btn.disabled = false;
@@ -1269,6 +1279,11 @@ function openStory(id) {
 
       <div class="field">
         <span class="field-label">User story</span>
+        ${
+          !s.asA && !s.iWant && !s.soThat
+            ? `<div class="us-hint">Action issue d’un compte rendu : elle n’a pas encore de formulation « En tant que… je veux… afin de… ». Renseigne les champs ci-dessous si tu veux la porter comme user story.</div>`
+            : ''
+        }
         <div class="us-format">
           <div class="us-line"><span class="kw">En tant que</span><input class="input" data-field="asA" value="${esc(s.asA)}" placeholder="rôle / persona" /></div>
           <div class="us-line"><span class="kw">je veux</span><input class="input" data-field="iWant" value="${esc(s.iWant)}" placeholder="l’action attendue" /></div>

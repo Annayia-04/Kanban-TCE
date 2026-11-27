@@ -82,6 +82,27 @@ check('description dédiée : pas promue en US', !/3D Secure/i.test(descCands[0]
 check('« afin d’activer » : titre sans le bénéfice', descCands[0]?.title === 'Payer par carte');
 check('« afin d’activer » : bénéfice dans soThat', /activer mon compte/i.test(descCands[0]?.soThat || ''));
 
+/* --- Aucune US inventee a partir d'une action ------------------------ */
+// « Marie doit finaliser l'ecran » est une action : le metier de Marie n'est pas
+// un persona, et l'outil ne doit pas ecrire « je veux » a sa place.
+const actionDoc = `- Marie doit brancher l'API de paiement avant vendredi.
+- Karim doit preparer les maquettes de la page d'accueil afin de lancer les tests.
+`;
+const actionCands = analyzeText(actionDoc, { members: seed.members, versions: seed.versions, existing: [] }).candidates;
+const brancher = actionCands.find((c) => /brancher l'api de paiement/i.test(c.title));
+check('action : pas de persona invente', brancher?.asA === '');
+check('action : pas de « je veux » invente', brancher?.iWant === '');
+check('action : le titre reste l’action', /^Brancher l'API de paiement$/i.test(brancher?.title || ''));
+
+const maquettes = actionCands.find((c) => /maquettes/i.test(c.title));
+check('action : le bénéfice formulé remplit soThat', /lancer les tests/i.test(maquettes?.soThat || ''));
+check('action : le bénéfice sort du titre', !/afin de/i.test(maquettes?.title || ''));
+
+// Une US deja redigee dans le CR garde ses trois champs.
+const explicitUs = descCands.find((c) => /payer par carte/i.test(c.title));
+check('US explicite : persona de la source conservé', explicitUs?.asA === 'client');
+check('US explicite : « je veux » de la source conservé', /payer par carte/i.test(explicitUs?.iWant || ''));
+
 if (failures.length) {
   console.error(`\n${failures.length} échec(s) :`);
   for (const f of failures) console.error(' -', f);

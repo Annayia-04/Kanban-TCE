@@ -851,6 +851,39 @@ body.is-demo .topbar { top: 32px; }
 }
 .candidate .conf.mid { background: var(--amber-soft); color: var(--amber); }
 .candidate .conf.low { background: var(--bg-soft); color: var(--muted); }
+.candidate .chip-action {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+/* Nature de la proposition : action extraite ou user story déjà rédigée. */
+.candidate .cand-head { display: flex; align-items: center; gap: 8px; }
+.candidate .cand-kind {
+  flex: 0 0 auto;
+  min-width: 46px;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--muted);
+}
+.candidate .cand-kind.is-us {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-text, var(--accent));
+}
+.candidate .cand-head input.title-in { flex: 1 1 auto; min-width: 0; }
 .candidate .src { font-size: 11.5px; color: var(--muted); margin-top: 5px; padding-left: 9px; border-left: 2px solid var(--border); }
 .candidate .line-badge { font-family: var(--mono); font-size: 10px; color: var(--muted); }
 .candidate .dup { font-size: 11px; color: var(--amber); margin-top: 4px; }
@@ -869,6 +902,16 @@ body.is-demo .topbar { top: 32px; }
 .candidate .cand-content > summary::before { content: '▸'; font-size: 10px; transition: transform .12s; }
 .candidate .cand-content[open] > summary::before { transform: rotate(90deg); }
 .candidate .cand-content[open] > summary { margin-bottom: 7px; }
+.candidate .cand-content .cand-hint {
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  border-left: 2px solid var(--border-strong);
+  background: var(--surface-2);
+  border-radius: 0 7px 7px 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
 .candidate .cand-content .us-line + .us-line { margin-top: 6px; }
 .candidate .cand-content .us-line .input { height: 30px; font-size: 12.5px; }
 .candidate .cand-content .cand-label {
@@ -1048,6 +1091,16 @@ body.is-demo .topbar { top: 32px; }
 .us-line { display: flex; align-items: flex-start; gap: 7px; }
 .us-line .kw { font-size: 12px; color: var(--muted); padding-top: 8px; flex: 0 0 auto; font-weight: 550; }
 .us-line .input { background: var(--surface-2); }
+.us-hint {
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  border-left: 2px solid var(--border-strong);
+  background: var(--surface-2);
+  border-radius: 0 7px 7px 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
 
 .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .assignee-picker { display: flex; flex-wrap: wrap; gap: 6px; }
